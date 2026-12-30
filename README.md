@@ -7,6 +7,7 @@
 [![Pytest Compatibility](https://img.shields.io/badge/pytest-%3E%3D8.0%20(8%20%26%209%2B)-0A9EDC)](https://docs.pytest.org/)
 [![License](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
 <!-- METRICS-BADGES:START -->
+![Coverage](https://img.shields.io/badge/coverage-71%25-yellowgreen)
 ![Pass Rate](https://img.shields.io/badge/pass%20rate-100%25-brightgreen)
 ![Tests](https://img.shields.io/badge/tests-60%20passed-brightgreen)
 <!-- METRICS-BADGES:END -->
