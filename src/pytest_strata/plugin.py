@@ -163,9 +163,8 @@ def pytest_addoption(parser: pytest.Parser) -> None:
     group.addoption(
         "--strata-fail-regression",
         action="store",
-        type=float,
         default=None,
-        help="Fail run if wall time regresses by more than this percentage",
+        help="Fail run if wall time regresses by more than this percentage (e.g. 15 or 15%)",
     )
     group.addoption(
         "--strata-no-hooks",
@@ -249,7 +248,15 @@ def pytest_configure(config: pytest.Config) -> None:
     cli_compare = config.getoption("strata_compare")
     compare_path = Path(str(cli_compare)) if cli_compare is not None else None
     fail_regression_raw = config.getoption("strata_fail_regression")
-    fail_regression_pct = float(fail_regression_raw) if fail_regression_raw is not None else None
+    fail_regression_pct: float | None = None
+    if fail_regression_raw is not None:
+        cleaned = str(fail_regression_raw).strip().rstrip("%").strip()
+        try:
+            fail_regression_pct = float(cleaned)
+        except ValueError as exc:
+            raise pytest.UsageError(
+                f"Invalid --strata-fail-regression value: {fail_regression_raw!r}"
+            ) from exc
 
     hook_profiling = bool(config.getini("strata_hook_profiling")) and not bool(
         config.getoption("strata_no_hooks")
@@ -614,7 +621,7 @@ def pytest_testnodedown(node: Any, error: Any) -> None:
 def _attribute_module_imports(state: StrataSession) -> None:
     for event in state.import_tracer.events:
         if event.trigger_file in state.module_stats:
-            state.module_stats[event.trigger_file].import_ns += event.inclusive_ns
+            state.module_stats[event.trigger_file].import_ns += event.exclusive_ns
 
 
 def _combine_with_workers(
