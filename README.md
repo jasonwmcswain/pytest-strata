@@ -7,9 +7,9 @@
 [![Pytest Compatibility](https://img.shields.io/badge/pytest-%3E%3D8.0%20(8%20%26%209%2B)-0A9EDC)](https://docs.pytest.org/)
 [![License](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
 <!-- METRICS-BADGES:START -->
-![Coverage](https://img.shields.io/badge/coverage-71%25-yellowgreen)
+![Coverage](https://img.shields.io/badge/coverage-94%25-brightgreen)
 ![Pass Rate](https://img.shields.io/badge/pass%20rate-100%25-brightgreen)
-![Tests](https://img.shields.io/badge/tests-60%20passed-brightgreen)
+![Tests](https://img.shields.io/badge/tests-65%20passed-brightgreen)
 <!-- METRICS-BADGES:END -->
 [![Type Check](https://img.shields.io/badge/type%20check-ty--strict-blue)](https://docs.astral.sh/ty/)
 [![Code Style & Security](https://img.shields.io/badge/code%20style%20%26%20security-ruff--lint%20%2B%20bandit-purple)](pyproject.toml)

@@ -324,6 +324,19 @@ def recommend_heavy_imports(
     return recommendations
 
 
+_CORE_ORCHESTRATION_PLUGINS = frozenset(
+    {
+        "main",
+        "runner",
+        "fixtures",
+        "python",
+        "session",
+        "terminalreporter",
+        "capturemanager",
+    }
+)
+
+
 def recommend_hook_tax(
     hook_stats: Sequence[HookStats] | Mapping[Any, HookStats],
     wall_time_ns: int,
@@ -338,6 +351,8 @@ def recommend_hook_tax(
 
     by_plugin: dict[str, list[HookStats]] = {}
     for stat in stats_list:
+        if stat.plugin_name in _CORE_ORCHESTRATION_PLUGINS:
+            continue
         by_plugin.setdefault(stat.plugin_name, []).append(stat)
 
     recommendations: list[Recommendation] = []

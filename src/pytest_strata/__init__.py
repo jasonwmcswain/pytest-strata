@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from pytest_strata.collector import SessionClock, Span, SpanCollector, Stratum
 
-__version__ = "0.1.0"
+__version__ = "1.0.1"
 __all__ = [
     "SessionClock",
     "Span",

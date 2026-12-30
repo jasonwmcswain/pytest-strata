@@ -85,6 +85,7 @@ class StrataSession:
     compare_error: str | None = None
     written_files: list[Path] = field(default_factory=list)
     wall_time_ns: int = 0
+    _orig_fixturedef_finish: Any = None
 
     def get_module_stat(self, module_path: str) -> ModuleCollectionStats:
         """Return or create ``ModuleCollectionStats`` for ``module_path``."""
@@ -364,6 +365,7 @@ def pytest_configure(config: pytest.Config) -> None:
     )
     cast(Any, config)._strata_session = state
     cast(Any, config.pluginmanager)._strata_session = state
+    _install_fixturedef_finish_hook(state)
 
     if hook_profiler is not None:
         for name, plugin in config.pluginmanager.list_name_plugin():
@@ -500,9 +502,58 @@ def pytest_collection_modifyitems(
             mod_stat.collected_count = max(mod_stat.collected_count, count)
 
 
+def _install_fixturedef_finish_hook(state: StrataSession) -> None:
+    try:
+        from _pytest.fixtures import FixtureDef  # type: ignore[import-not-found]
+    except ImportError:
+        return
+    if getattr(FixtureDef.finish, "_strata_class_wrapped", False):
+        return
+    orig_finish = FixtureDef.finish
+    state._orig_fixturedef_finish = orig_finish
+
+    def timed_class_finish(self: Any, request: Any) -> Any:
+        stat = getattr(self, "_strata_stat", None)
+        if stat is None:
+            return orig_finish(self, request)
+        start_ns = time.perf_counter_ns()
+        try:
+            return orig_finish(self, request)
+        finally:
+            end_ns = time.perf_counter_ns()
+            elapsed_ns = max(0, end_ns - start_ns)
+            stat.teardown_count += 1
+            stat.total_teardown_ns += elapsed_ns
+            state.collector.record(
+                stratum="fixture",
+                name=f"teardown {stat.name} ({stat.scope})",
+                start_ns=start_ns,
+                end_ns=end_ns,
+                metadata={
+                    "fixture": stat.name,
+                    "scope": stat.scope,
+                    "location": stat.location,
+                },
+            )
+
+    cast(Any, timed_class_finish)._strata_class_wrapped = True
+    FixtureDef.finish = timed_class_finish  # type: ignore[method-assign]
+
+
+def _uninstall_fixturedef_finish_hook(state: StrataSession) -> None:
+    if state._orig_fixturedef_finish is None:
+        return
+    try:
+        from _pytest.fixtures import FixtureDef  # type: ignore[import-not-found]
+    except ImportError:
+        return
+    FixtureDef.finish = state._orig_fixturedef_finish  # type: ignore[method-assign]
+    state._orig_fixturedef_finish = None
+
+
 @pytest.hookimpl(wrapper=True)
 def pytest_fixture_setup(fixturedef: Any, request: Any) -> Generator[None, Any, Any]:
-    """Time nested fixture setup and wrap ``fixturedef.finish`` for teardown."""
+    """Time nested fixture setup and attach stat for teardown attribution."""
     state = _get_session(request.config)
     if state is None:
         return (yield)
@@ -512,7 +563,10 @@ def pytest_fixture_setup(fixturedef: Any, request: Any) -> Generator[None, Any, 
     location = _fixture_location(fixturedef)
     argnames = tuple(str(arg) for arg in getattr(fixturedef, "argnames", ()))
     stat = state.fixture_tracker.record_fixture_meta(name, scope, location, argnames)
-    state.fixture_tracker.wrap_fixturedef_finish(fixturedef, stat)
+    try:
+        fixturedef._strata_stat = stat
+    except AttributeError:
+        state.fixture_tracker.wrap_fixturedef_finish(fixturedef, stat)
 
     start_ns = state.fixture_tracker.enter_setup()
     try:
@@ -723,11 +777,13 @@ def _combine_with_workers(
     )
 
 
-def pytest_sessionfinish(session: pytest.Session, exitstatus: int) -> None:
+@pytest.hookimpl(wrapper=True)
+def pytest_sessionfinish(session: pytest.Session, exitstatus: int) -> Generator[None, Any, Any]:
     """Serialize worker traces or merge, analyze, compare, and export controller artifacts."""
+    result = yield
     state = _get_session(session.config)
     if state is None:
-        return
+        return result
 
     _attribute_module_imports(state)
 
@@ -745,7 +801,7 @@ def pytest_sessionfinish(session: pytest.Session, exitstatus: int) -> None:
                 module_stats=state.module_stats,
                 deselected_files=state.deselected_files,
             )
-        return
+        return result
 
     state.wall_time_ns = max(0, time.perf_counter_ns() - state.clock.mono_origin_ns)
     (
@@ -820,6 +876,7 @@ def pytest_sessionfinish(session: pytest.Session, exitstatus: int) -> None:
     if "json" in state.formats:
         written.append(export_summary_report(report, state.out_dir / "strata.summary.json"))
     state.written_files = written
+    return result
 
 
 def pytest_terminal_summary(
@@ -891,6 +948,7 @@ def pytest_unconfigure(config: pytest.Config) -> None:
     state = _get_session(config)
     if state is None:
         return
+    _uninstall_fixturedef_finish_hook(state)
     if state.owns_import_tracer:
         state.import_tracer.uninstall()
     try:
